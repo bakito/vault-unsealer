@@ -8,6 +8,10 @@ on:
     types:
       - published
 
+permissions:
+  contents: read
+  packages: write # push to ghcr.io
+
 jobs:
   build-and-publish-images:
     runs-on: ubuntu-latest
@@ -44,5 +48,7 @@ jobs:
           provenance: false
           build-args: VERSION=main
       - name: Image digest
-        run: echo ${{ steps.docker_build.outputs.digest }}
+        env:
+          DIGEST: ${{ steps.docker_build_release.outputs.digest || steps.docker_build_main.outputs.digest }}
+        run: echo "${DIGEST}"
 
