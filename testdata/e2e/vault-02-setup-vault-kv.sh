@@ -5,9 +5,17 @@ set -e
 # Variables
 NAMESPACE="vault"
 RELEASE_NAME="vault"
+REPLICAS=3 # must match server.ha.replicas in the values file
 RAFT_JOIN_THRESHOLD=3
 RAFT_KEY_THRESHOLD=2
 SECRET_FILE_UNSEAL_KEYS="secret-unseal-keys.yaml"
+
+# The pods are created asynchronously after the helm install. Wait for all of them,
+# otherwise the list below may be incomplete and the missing followers never join the raft cluster.
+echo "Waiting for all ${REPLICAS} pods to be created..."
+for ((i=0; i<REPLICAS; i++)); do
+  kubectl wait -n "$NAMESPACE" --for=create "pod/${RELEASE_NAME}-${i}" --timeout=60s
+done
 
 # Get Vault pods
 PODS=($(kubectl get pods -n $NAMESPACE -l app.kubernetes.io/name=vault -o jsonpath="{.items[*].metadata.name}"))

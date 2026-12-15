@@ -60,6 +60,8 @@ jobs:
           kubectl_version: ${{ matrix.k8s_version }}
           docker_image_name: vault-unsealer:e2e
           docker_image_file: /tmp/image.tar
+          # no host ports needed; binding 80/443 fails if the port is already in use on the runner
+          port_mappings: ""
 
       - name: ⚙️ Install ${{ matrix.vault_implementation }}
         run: ./testdata/e2e/${{ matrix.vault_implementation }}-01-install.sh
@@ -95,6 +97,17 @@ jobs:
           echo '🔒❷ ${{ matrix.vault_implementation }} 2 Pod logs' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           kubectl logs -n ${{ matrix.vault_implementation }} ${{ matrix.vault_implementation }}-2 >> $GITHUB_STEP_SUMMARY
+
+      - name: 🩺 Cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          echo "--- pods not running"
+          kubectl get pods -A --field-selector=status.phase!=Running --no-headers \
+            -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name \
+            | while read -r ns name; do kubectl describe pod -n "${ns}" "${name}" || true; done
+          echo "--- events"
+          kubectl get events -A --sort-by=.lastTimestamp | tail -n 60 || true
 
       - name: 🔍 Fail if 'Check ${{ matrix.vault_implementation }}' failed
         if: steps.run_check_result.outcome=='failure'
