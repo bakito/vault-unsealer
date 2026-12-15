@@ -12,14 +12,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build-image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      image: ${{ steps.meta.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 🖼 Build image
         run: ./testdata/e2e/image-01-build-and-save.sh
@@ -46,6 +49,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 📥 Download image tar
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -53,13 +58,22 @@ jobs:
           name: image-tar
           path: /tmp
 
-      - name: ⚙️ Install kind with registry
-        uses: bakito/kind-with-registry-action@b13dc5fd599a5c774e7ca721d6e7a34f7269d2d8 # v1.0.1
+      - name: ⚙️ Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
+          # pinned: 'latest' silently falls back to an old Helm 3 release if the lookup fails
+          version: v4.3.3
+
+      - name: ⚙️ Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.32.0
+          cluster_name: kind
           node_image: kindest/node:${{ matrix.k8s_version }}
           kubectl_version: ${{ matrix.k8s_version }}
-          docker_image_name: vault-unsealer:e2e
-          docker_image_file: /tmp/image.tar
+
+      - name: 📥 Load image into kind
+        run: kind load image-archive /tmp/image.tar
 
       - name: ⚙️ Install ${{ matrix.vault_implementation }}
         run: ./testdata/e2e/${{ matrix.vault_implementation }}-01-install.sh
@@ -72,32 +86,27 @@ jobs:
 
       - name: ✔️ Check ${{ matrix.vault_implementation }} with ${{ matrix.secret_source }}
         run: ./testdata/e2e/${{ matrix.vault_implementation }}-03-check-${{ matrix.secret_source }}.sh
-        id: run_check_result
-        # continue on error to show logs
-        continue-on-error: true
 
       - name: 🪵 Print Pod logs
+        if: ${{ !cancelled() }}
+        env:
+          NS: ${{ matrix.vault_implementation }}
         run: |
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo '🪵 Unsealer Pod logs' >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          POD_NAME=$(kubectl get pod -n ${{ matrix.vault_implementation }} -l app.kubernetes.io/instance=vault-unsealer -o name)
-          kubectl logs -n ${{ matrix.vault_implementation }} ${POD_NAME} >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo '🔒🅞 ${{ matrix.vault_implementation }} 0 Pod logs' >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          kubectl logs -n ${{ matrix.vault_implementation }} ${{ matrix.vault_implementation }}-0 >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo '🔒❶ ${{ matrix.vault_implementation }} 1 Pod logs' >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          kubectl logs -n ${{ matrix.vault_implementation }} ${{ matrix.vault_implementation }}-1 >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo '🔒❷ ${{ matrix.vault_implementation }} 2 Pod logs' >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          kubectl logs -n ${{ matrix.vault_implementation }} ${{ matrix.vault_implementation }}-2 >> $GITHUB_STEP_SUMMARY
+          UNSEALER=$(kubectl get pod -n "${NS}" -l app.kubernetes.io/instance=vault-unsealer -o name || true)
+          for pod in ${UNSEALER} "pod/${NS}-0" "pod/${NS}-1" "pod/${NS}-2"; do
+            echo "### 🪵 ${pod}"
+            echo '```'
+            kubectl logs -n "${NS}" "${pod}" 2>&1 || true
+            echo '```'
+          done >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: 🔍 Fail if 'Check ${{ matrix.vault_implementation }}' failed
-        if: steps.run_check_result.outcome=='failure'
+      - name: 🩺 Cluster state on failure
+        if: failure()
         run: |
-          echo "Step 'Check ${{ matrix.vault_implementation }}' failed: Check 'Print logs Unsealer' for errors"
-          exit 1
+          kubectl get pods -A -o wide || true
+          echo "--- pods not running"
+          kubectl get pods -A --field-selector=status.phase!=Running --no-headers \
+            -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name \
+            | while read -r ns name; do kubectl describe pod -n "${ns}" "${name}" || true; done
+          echo "--- events"
+          kubectl get events -A --sort-by=.lastTimestamp | tail -n 60 || true
