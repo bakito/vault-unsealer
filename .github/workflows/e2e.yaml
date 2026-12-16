@@ -43,7 +43,10 @@ jobs:
       #max-parallel: 4
       matrix:
         # https://hub.docker.com/r/kindest/node/tags
-        k8s_version: [ "v1.35.8", "v1.36.4", "v1.37.0"]
+        k8s_version:
+          - 'v1.35.7' # renovate: kind-node latest-2
+          - 'v1.36.3' # renovate: kind-node latest-1
+          - 'v1.37.0' # renovate: kind-node latest-0
         vault_implementation: ["vault", "openbao"]
         secret_source: ["vault-kv", "unsealkey"]
     steps:
