@@ -22,6 +22,7 @@ import (
 // EndpointsReconciler reconciles an Endpoints object.
 type EndpointsReconciler struct {
 	client.Client
+
 	Scheme           *runtime.Scheme
 	Cache            cache.Cache
 	UnsealerSelector labels.Selector

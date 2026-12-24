@@ -27,6 +27,11 @@ import (
 // apiPort is the port for the cache API server.
 const apiPort = 8866
 
+// peerURL returns the URL of the cache API of the peer with the given IP.
+func peerURL(ip, path string) string {
+	return "http://" + net.JoinHostPort(ip, strconv.Itoa(apiPort)) + path
+}
+
 var (
 	log  = ctrl.Log.WithName("cache") // Logger for the cache package.
 	once sync.Once                    // Ensures that certain operations are performed only once.
@@ -37,8 +42,9 @@ var (
 
 // k8sCache implements the RunnableCache interface for managing Vault information cache in a Kubernetes cluster.
 type k8sCache struct {
-	simpleCache               // Embedding simpleCache to inherit its methods and fields.
-	reader      client.Reader // Kubernetes client reader for interacting with the cluster.
+	simpleCache // Embedding simpleCache to inherit its methods and fields.
+
+	reader client.Reader // Kubernetes client reader for interacting with the cluster.
 	// clusterMembers is a map of cache members where key is IP address and value is name.
 	clusterMembers map[string]string
 	token          string        // Token for authentication.
@@ -138,7 +144,8 @@ func (c *k8sCache) SetVaultInfoFor(statefulSet string, info *types.VaultInfo) {
 			}
 			resp, err := c.client.R().
 				SetBody(info).
-				Post(fmt.Sprintf("http://%s/sync/%s", net.JoinHostPort(ip, strconv.Itoa(apiPort)), statefulSet)) //nolint:revive
+				Post(peerURL(ip, "/sync/"+statefulSet))
+
 			if err != nil {
 				log.WithValues("pod", name, "stateful-set", statefulSet).Error(err, "could not send owner info")
 			} else if resp.StatusCode() != http.StatusOK {
