@@ -22,6 +22,7 @@ import (
 // ExternalHandler handles external vaults.
 type ExternalHandler struct {
 	client.Client
+
 	Scheme     *runtime.Scheme
 	startedMux sync.Mutex
 	started    bool

@@ -20,6 +20,7 @@ import (
 // PodReconciler reconciles a Pod object.
 type PodReconciler struct {
 	client.Client
+
 	Scheme             *runtime.Scheme
 	Cache              cache.Cache
 	VaultContainerName string
