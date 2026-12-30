@@ -37,7 +37,7 @@ require (
 	github.com/gin-contrib/sse v1.2.1 // indirect
 	github.com/go-logr/zapr v1.3.0 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
-	github.com/go-openapi/go-yaml v0.0.6 // indirect
+	github.com/go-openapi/go-yaml v0.0.7 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/swag v0.30.1 // indirect
@@ -94,7 +94,7 @@ require (
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/arch v0.34.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
